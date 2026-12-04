@@ -321,7 +321,8 @@ export function ModalNovoColaborador({
                 disabled={salvando}
               />
               <p className="text-[11px] text-gray-500">
-                Alimenta o controle automático de férias (vencimento = admissão + 12 meses).
+                Alimenta o controle automático de férias ("Férias vencem em" = admissão + 24 meses:
+                12 aquisitivo + 12 concessivo, regra CLT).
               </p>
             </div>
           </div>

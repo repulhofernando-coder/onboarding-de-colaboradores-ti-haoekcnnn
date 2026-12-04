@@ -17,13 +17,23 @@ export interface FeriasCalculoInfo {
   corTexto: string
   iconeCor: string
   descricao: string
+  // Campos enriquecidos da regra CLT completa (2 períodos)
+  dataInicioAquisitivo: string | null
+  dataFimAquisitivo: string | null
+  dataFimConcessivo: string | null
+}
+
+const FERIAS_INFO_VAZIA_OPC = {
+  dataInicioAquisitivo: null as string | null,
+  dataFimAquisitivo: null as string | null,
+  dataFimConcessivo: null as string | null,
 }
 
 /**
- * Calcula a data de vencimento de férias (admissão ou última concessão + 12 meses / 1 ano).
- * Preserva o mesmo dia do mês; se o ano seguinte não tiver o dia (ex: 29 de fev), ajusta para o último dia do mês.
+ * Avança uma data (YYYY-MM-DD) em N ANOS preservando o dia/mês da âncora.
+ * Se o ano alvo não tiver o dia (ex: 29 de fev em ano comum), ajusta para o último dia do mês.
  */
-export function calcularVencimentoFerias(dataBaseIsoOuYmd: string): string {
+export function avancarAnos(dataBaseIsoOuYmd: string, anos = 1): string {
   if (!dataBaseIsoOuYmd) return ''
   const limpo = dataBaseIsoOuYmd.slice(0, 10)
   const partes = limpo.split('-').map(Number)
@@ -31,7 +41,7 @@ export function calcularVencimentoFerias(dataBaseIsoOuYmd: string): string {
     return ''
   }
   const [ano, mes, dia] = partes
-  const novoAno = ano + 1
+  const novoAno = ano + anos
   // Tratamento seguro para bissexto: se dia 29 de fevereiro for para ano comum, cai no dia 28
   const ultimoDiaNovoMes = new Date(Date.UTC(novoAno, mes, 0)).getUTCDate()
   const diaFinal = Math.min(dia, ultimoDiaNovoMes)
@@ -42,47 +52,79 @@ export function calcularVencimentoFerias(dataBaseIsoOuYmd: string): string {
 }
 
 /**
- * REGRA CLT — Aniversário do Contrato:
- * O período aquisitivo vence no aniversário da DATA DE ADMISSÃO (12 meses a partir
- * da admissão). Cada concessão reinicia o ciclo, mas o novo vencimento continua sendo
- * o próximo aniversário do contrato POSTERIOR à data da concessão — nunca
- * concessão + 12 meses.
- *
- * Ex.: admissão 01/09/2011 → 1º vencimento 01/09/2012.
- *   - Concessão lançada em 05/03/2012 (antes do vencimento) → próximo vencimento 01/09/2012.
- *   - Concessão lançada em 10/10/2012 (após o vencimento)  → próximo vencimento 01/09/2013.
- *
- * Comparação lexicográfica segura em strings YYYY-MM-DD.
+ * Fim do período concessivo = início do ciclo + 24 meses (2 anos).
+ * Cai sempre no dia/mês da admissão (âncora do ciclo).
  */
-export function calcularAniversarioAquisitivo(
-  dataAdmissaoYmd: string,
-  dataConcessaoYmd: string,
-): string {
-  const admissao = (dataAdmissaoYmd || '').slice(0, 10)
-  const concessao = (dataConcessaoYmd || '').slice(0, 10)
-  if (!admissao || admissao.length < 10) return ''
-  if (!concessao || concessao.length < 10) return calcularVencimentoFerias(admissao)
-
-  // 1º aniversário do contrato = admissão + 12 meses
-  let aniversario = calcularVencimentoFerias(admissao)
-
-  // Avança em ciclos de 12 meses até o primeiro aniversário ESTRITAMENTE posterior à concessão
-  let guard = 0
-  while (aniversario && aniversario <= concessao && guard < 200) {
-    aniversario = calcularVencimentoFerias(aniversario)
-    guard++
-  }
-
-  return aniversario
+export function calcularVencimentoFerias(dataBaseIsoOuYmd: string): string {
+  return avancarAnos(dataBaseIsoOuYmd, 2)
 }
 
 /**
- * Determina o status de férias segundo a regra de negócio fechada:
- * Vencimento ancorado no aniversário da DATA DE ADMISSÃO (CLT), mesmo quando há
- * concessões registradas (o ciclo reinicia no próximo aniversário do contrato).
- * - 🟢 em dia: faltam mais de 30 dias para o vencimento
- * - 🟡 vence nos próximos 30 dias: faltam entre 0 e 30 dias (inclusive)
- * - 🔴 vencido: data de vencimento no passado (< 0 dias)
+ * REGRA CLT COMPLETA — dois períodos, âncora sempre no aniversário da DATA DE ADMISSÃO:
+ *
+ * - Período AQUISITIVO: 12 meses, contado do aniversário da admissão. Cada ciclo quitado
+ *   no Histórico de Concessões avança o INÍCIO do período aquisitivo em +1 ano.
+ * - Fim do período aquisitivo: início do ciclo atual + 12 meses.
+ * - "Férias vencem em" (fim do período CONCESSIVO): fim do período aquisitivo + 12 meses,
+ *   totalizando 24 meses desde o início do ciclo atual — caindo sempre no dia/mês da admissão.
+ * - 🔴 Vencido somente se HOJE ultrapassar essa data limite de 24 meses.
+ *
+ * Ex.: admissão 01/09/2011, concessão lançada em 05/03/2015:
+ *   - Início do ciclo atual = 01/09/2014 (1º aniversário da admissão anterior à concessão).
+ *   - Fim do período aquisitivo = 01/09/2015 (início + 12m).
+ *   - Férias vencem em = 01/09/2016 (início + 24m).
+ */
+export function calcularCicloFerias(
+  dataAdmissaoYmd: string,
+  dataConcessaoYmd?: string | null,
+): { inicioAquisitivo: string; fimAquisitivo: string; fimConcessivo: string } {
+  const admissao = (dataAdmissaoYmd || '').slice(0, 10)
+  if (!admissao || admissao.length < 10) {
+    return { inicioAquisitivo: '', fimAquisitivo: '', fimConcessivo: '' }
+  }
+
+  // Início do ciclo atual: último aniversário da admissão já atingido no contrato.
+  // Sem concessão registrada (ou concessão futura), o ciclo em curso começou na própria
+  // admissão; com concessões, avança +1 ano por ciclo quitado (1º aniversário da admissão
+  // anterior à concessão mais recente).
+  let inicio = admissao
+  const concessao = (dataConcessaoYmd || '').slice(0, 10)
+  if (concessao && concessao.length >= 10) {
+    let proximo = avancarAnos(admissao, 1)
+    let guard = 0
+    while (proximo && proximo <= concessao && guard < 200) {
+      inicio = proximo
+      proximo = avancarAnos(inicio, 1)
+      guard++
+    }
+  }
+
+  return {
+    inicioAquisitivo: inicio,
+    fimAquisitivo: inicio ? avancarAnos(inicio, 1) : '',
+    fimConcessivo: inicio ? avancarAnos(inicio, 2) : '',
+  }
+}
+
+/**
+ * Compatibilidade com as chamadas existentes: retorna a data "Férias vencem em"
+ * (fim do período concessivo = início do ciclo atual + 24 meses, na âncora da admissão).
+ */
+export function calcularAniversarioAquisitivo(
+  dataAdmissaoYmd: string,
+  dataConcessaoYmd?: string | null,
+): string {
+  return calcularCicloFerias(dataAdmissaoYmd, dataConcessaoYmd).fimConcessivo
+}
+
+/**
+ * Determina o status de férias segundo a REGRA CLT COMPLETA (dois períodos):
+ * - Início do ciclo atual: aniversário da DATA DE ADMISSÃO, avançado +1 ano por ciclo
+ *   quitado no Histórico de Concessões.
+ * - Fim do período aquisitivo: início do ciclo + 12 meses.
+ * - "Férias vencem em": início do ciclo + 24 meses (12 aquisitivo + 12 concessivo).
+ * - 🔴 Vencido somente se HOJE > fim do período concessivo (limite de 24 meses).
+ * - 🟡 Vencendo: faltam 30 dias ou menos para o LIMITE concessivo (janela de atenção).
  */
 export function avaliarStatusFerias(
   onboarding: Pick<Onboarding, 'data_admissao' | 'ferias_vencimento' | 'data_inicio' | 'desligado'>,
@@ -105,20 +147,13 @@ export function avaliarStatusFerias(
       corTexto: 'text-slate-600',
       iconeCor: 'text-slate-400',
       descricao: 'Colaborador desligado — excluído do controle de férias ativas.',
+      ...FERIAS_INFO_VAZIA_OPC,
     }
   }
 
-  // REGRA CLT — o vencimento é SEMPRE o aniversário do contrato (data de admissão + 12m),
-  // avançado para o próximo aniversário posterior à última concessão registrada.
-  // Nunca recalcula a partir da data da concessão nem confia em valor legado no banco.
-  let vencimento = admissao ? calcularVencimentoFerias(admissao) : null
-  if (vencimento && ultimaConcessao?.data_inicio) {
-    vencimento = calcularAniversarioAquisitivo(admissao, ultimaConcessao.data_inicio)
-  }
-
-  if (!admissao || !vencimento) {
+  if (!admissao) {
     return {
-      dataAdmissao: admissao ? admissao.slice(0, 10) : null,
+      dataAdmissao: null,
       dataVencimento: null,
       vencimentoFormatado: 'Não informado',
       status: 'sem_admissao',
@@ -130,8 +165,15 @@ export function avaliarStatusFerias(
       corTexto: 'text-gray-600',
       iconeCor: 'text-gray-400',
       descricao: 'Data de contratação/admissão ainda não cadastrada.',
+      ...FERIAS_INFO_VAZIA_OPC,
     }
   }
+
+  // REGRA CLT COMPLETA — o vencimento é SEMPRE recalculado do início do ciclo atual
+  // (aniversário da admissão avançado +1 ano por ciclo quitado) + 24 meses.
+  // Nunca confia em valor legado no banco (`ferias_vencimento` é só um cache de exibição).
+  const ciclo = calcularCicloFerias(admissao, ultimaConcessao?.data_inicio || null)
+  const vencimento = ciclo.fimConcessivo
 
   // Compara vencimento com a data de "hoje" à meia-noite (UTC / data local)
   const hoje = new Date()
@@ -147,11 +189,17 @@ export function avaliarStatusFerias(
   const diasRestantes = Math.round(diffMs / (1000 * 60 * 60 * 24))
 
   const vencimentoFormatado = formatShortDate(vencimento)
+  const baseInfo = {
+    dataAdmissao: admissao.slice(0, 10),
+    dataInicioAquisitivo: ciclo.inicioAquisitivo,
+    dataFimAquisitivo: ciclo.fimAquisitivo,
+    dataFimConcessivo: ciclo.fimConcessivo,
+  }
 
   if (diasRestantes < 0) {
     const diasAtraso = Math.abs(diasRestantes)
     return {
-      dataAdmissao: admissao.slice(0, 10),
+      ...baseInfo,
       dataVencimento: vencimento,
       vencimentoFormatado,
       status: 'vencido',
@@ -162,13 +210,13 @@ export function avaliarStatusFerias(
       corBorder: 'border-red-400',
       corTexto: 'text-red-700',
       iconeCor: 'text-red-600',
-      descricao: `Férias venceram em ${vencimentoFormatado}. Concessão imediata necessária.`,
+      descricao: `O período concessivo terminou em ${vencimentoFormatado} (24 meses após o início do ciclo em ${formatShortDate(ciclo.inicioAquisitivo)}). Concessão imediata necessária.`,
     }
   }
 
   if (diasRestantes <= 30) {
     return {
-      dataAdmissao: admissao.slice(0, 10),
+      ...baseInfo,
       dataVencimento: vencimento,
       vencimentoFormatado,
       status: 'vencendo',
@@ -182,12 +230,12 @@ export function avaliarStatusFerias(
       corBorder: 'border-amber-400',
       corTexto: 'text-amber-800',
       iconeCor: 'text-amber-600',
-      descricao: `Férias vencem em ${vencimentoFormatado} (dentro dos próximos 30 dias).`,
+      descricao: `O limite concessivo vence em ${vencimentoFormatado} (dentro dos próximos 30 dias).`,
     }
   }
 
   return {
-    dataAdmissao: admissao.slice(0, 10),
+    ...baseInfo,
     dataVencimento: vencimento,
     vencimentoFormatado,
     status: 'em_dia',
@@ -198,7 +246,7 @@ export function avaliarStatusFerias(
     corBorder: 'border-emerald-300',
     corTexto: 'text-emerald-700',
     iconeCor: 'text-emerald-600',
-    descricao: `Férias em dia. Vencem em ${vencimentoFormatado} (${diasRestantes} dias restantes).`,
+    descricao: `Férias em dia. Limite concessivo em ${vencimentoFormatado} (${diasRestantes} dias restantes).`,
   }
 }
 
@@ -238,8 +286,8 @@ export const feriasService = {
   /**
    * Atualiza a Data de Contratação (Admissão) do colaborador.
    * Restrito a RH e Admin (validado no componente e no backend).
-   * O sistema recalcula automaticamente o vencimento de férias (admissão + 12 meses)
-   * conforme o aniversário do contrato, considerando as concessões já registradas.
+   * Recalcula o vencimento pela regra CLT completa: aniversário da admissão avançado +1 ano
+   * por ciclo quitado + 24 meses (12 aquisitivo + 12 concessivo).
    * Registra a alteração em logs_auditoria.
    */
   async atualizarDataAdmissao(params: {
@@ -258,15 +306,10 @@ export const feriasService = {
 
     // Verifica se já existem concessões registradas
     const concessoes = await this.listByOnboarding(params.onboardingId)
-    let novoVencimento: string
-
-    if (concessoes.length > 0) {
-      // Regra CLT: próximo aniversário do contrato posterior à concessão mais recente
-      novoVencimento = calcularAniversarioAquisitivo(dataYmd, concessoes[0].data_inicio)
-    } else {
-      // Ciclo inicial: 12 meses a partir da nova admissão
-      novoVencimento = calcularVencimentoFerias(dataYmd)
-    }
+    const novoVencimento = calcularAniversarioAquisitivo(
+      dataYmd,
+      concessoes.length > 0 ? concessoes[0].data_inicio : null,
+    )
 
     const atualizado = await pb.collection('onboardings').update<Onboarding>(params.onboardingId, {
       data_admissao: dataYmd,
@@ -282,7 +325,7 @@ export const feriasService = {
         usuario_nome: params.autorNome,
         usuario_role: params.autorRole,
         acao: 'Alteração da Data de Admissão',
-        detalhes: `Data de admissão alterada de "${formatShortDate(antigaAdmissao)}" para "${formatShortDate(dataYmd)}" por ${params.autorNome} (${params.autorRole.toUpperCase()}). Novo vencimento de férias calculado: ${formatShortDate(novoVencimento)}.`,
+        detalhes: `Data de admissão alterada de "${formatShortDate(antigaAdmissao)}" para "${formatShortDate(dataYmd)}" por ${params.autorNome} (${params.autorRole.toUpperCase()}). Novo limite concessivo de férias calculado: ${formatShortDate(novoVencimento)}.`,
         fora_prazo: false,
         destaque_prazo: '',
         metadata: {
@@ -303,8 +346,9 @@ export const feriasService = {
    * Registra a CONCESSÃO de férias tiradas pelo colaborador.
    * - data_inicio: início do gozo
    * - tipo: 'integral' | 'fracionada'
-   * - REINICIA o ciclo: novo vencimento = próximo aniversário do contrato (admissão + 12m)
-   *   posterior à data de início da concessão (regra CLT — aniversário do contrato)
+   * - REINICIA o ciclo: cada concessão quitada avança o início do período aquisitivo em
+   *   +1 ano sobre o aniversário da admissão; o novo limite ("Férias vencem em") fica
+   *   24 meses após o início do novo ciclo (12 aquisitivo + 12 concessivo).
    * - Atualiza onboarding.ferias_vencimento
    * - Grava registro na coleção ferias_concessoes
    * - Alimenta logs_auditoria e a Trajetória
@@ -322,7 +366,8 @@ export const feriasService = {
   }): Promise<{ concessao: FeriasConcessaoModel; onboarding: Onboarding; novoVencimento: string }> {
     const dataInicioYmd = params.dataInicio.slice(0, 10)
 
-    // Regra CLT: o novo vencimento é o próximo aniversário do contrato posterior à concessão
+    // Regra CLT completa: novo limite = aniversário da admissão avançado +1 ano pelo ciclo
+    // quitado por esta concessão, + 24 meses (12 aquisitivo + 12 concessivo)
     const onbParaCalculo = await pb
       .collection('onboardings')
       .getOne<Onboarding>(params.onboardingId)
@@ -342,7 +387,7 @@ export const feriasService = {
       observacao: params.observacao?.trim() || '',
     })
 
-    // 2. Reinicia o ciclo no onboarding: novo vencimento = 12 meses após o início das férias
+    // 2. Reinicia o ciclo no onboarding (novo limite concessivo: ciclo atual + 24 meses)
     const onboardingAtualizado = await pb
       .collection('onboardings')
       .update<Onboarding>(params.onboardingId, {
@@ -359,7 +404,7 @@ export const feriasService = {
         usuario_nome: params.autorNome,
         usuario_role: params.autorRole,
         acao: 'Concessão de Férias',
-        detalhes: `Concessão de férias (${tipoLabel}) iniciada em ${formatShortDate(dataInicioYmd)} registrada por ${params.autorNome} (${params.autorRole.toUpperCase()}). Ciclo aquisitivo reiniciado — próximo vencimento: ${formatShortDate(novoVencimento)}.${params.observacao ? ` Obs: ${params.observacao}` : ''}`,
+        detalhes: `Concessão de férias (${tipoLabel}) iniciada em ${formatShortDate(dataInicioYmd)} registrada por ${params.autorNome} (${params.autorRole.toUpperCase()}). Ciclo aquisitivo reiniciado — novo limite concessivo (fim aquisitivo + 12 meses): ${formatShortDate(novoVencimento)}.${params.observacao ? ` Obs: ${params.observacao}` : ''}`,
         fora_prazo: false,
         destaque_prazo: '',
         metadata: {
@@ -383,7 +428,7 @@ export const feriasService = {
 
   /**
    * Exclui um registro de concessão de férias (caso lançado por engano por RH/Admin)
-   * e recalcula o vencimento de férias para o aniversário do contrato (regra CLT).
+   * e recalcula o vencimento pela regra CLT completa (ciclo da concessão restante + 24 meses).
    */
   async excluirConcessao(params: {
     concessaoId: string
@@ -398,15 +443,12 @@ export const feriasService = {
     // Recalcula o vencimento após remoção: concessão mais recente restante ou admissão original
     const restantes = await this.listByOnboarding(params.onboardingId)
     const onb = await pb.collection('onboardings').getOne<Onboarding>(params.onboardingId)
-
-    let novoVencimento: string
     const admissaoBase = onb.data_admissao || onb.data_inicio || ''
-    if (restantes.length > 0 && admissaoBase) {
-      novoVencimento = calcularAniversarioAquisitivo(admissaoBase, restantes[0].data_inicio)
-    } else {
-      const base = onb.data_admissao || onb.data_inicio
-      novoVencimento = calcularVencimentoFerias(base)
-    }
+
+    const novoVencimento = calcularAniversarioAquisitivo(
+      admissaoBase,
+      restantes.length > 0 ? restantes[0].data_inicio : null,
+    )
 
     const atualizado = await pb.collection('onboardings').update<Onboarding>(params.onboardingId, {
       ferias_vencimento: novoVencimento,
@@ -420,7 +462,7 @@ export const feriasService = {
         usuario_nome: params.autorNome,
         usuario_role: params.autorRole,
         acao: 'Exclusão de Concessão de Férias',
-        detalhes: `Registro de concessão de férias removido por ${params.autorNome} (${params.autorRole.toUpperCase()}). Vencimento recalculado para ${formatShortDate(novoVencimento)}.`,
+        detalhes: `Registro de concessão de férias removido por ${params.autorNome} (${params.autorRole.toUpperCase()}). Limite concessivo recalculado para ${formatShortDate(novoVencimento)}.`,
         fora_prazo: false,
         destaque_prazo: '',
         metadata: {

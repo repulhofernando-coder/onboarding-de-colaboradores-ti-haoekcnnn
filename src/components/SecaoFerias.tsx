@@ -42,6 +42,7 @@ import {
   avaliarStatusFerias,
   calcularVencimentoFerias,
   calcularAniversarioAquisitivo,
+  calcularCicloFerias,
   type FeriasCalculoInfo,
 } from '@/services/ferias'
 import type { Onboarding, FeriasConcessaoModel, TipoConcessaoFerias } from '@/types/onboarding'
@@ -234,7 +235,8 @@ export function SecaoFerias({ onboarding, todosOnboardings, onFeriasAlterada }: 
                 </span>
               </div>
               <p className="text-xs text-gray-500 mt-1">
-                Acompanhamento do período aquisitivo de 12 meses conforme normas da CLT.
+                Regra CLT completa: período aquisitivo de 12 meses + período concessivo de 12
+               meses, ancorados no aniversário da data de admissão.
               </p>
             </div>
           </div>
@@ -318,9 +320,9 @@ export function SecaoFerias({ onboarding, todosOnboardings, onFeriasAlterada }: 
               <Clock className="w-4 h-4 text-gray-400" />
             </div>
             <p className="text-[11px] text-gray-600 pt-1">
-              <strong>Calculado automaticamente</strong> pela regra CLT: aniversário da data de
-              admissão (12 meses). Concessões lançadas após o vencimento avançam o ciclo para o
-              próximo aniversário do contrato.
+              <strong>Calculado automaticamente</strong> pela regra CLT completa: início do ciclo
+             atual (aniversário da admissão, avançado +1 ano por concessão quitada) + 12 meses do
+             período aquisitivo + 12 meses do período concessivo.
             </p>
           </div>
 
@@ -341,9 +343,9 @@ export function SecaoFerias({ onboarding, todosOnboardings, onFeriasAlterada }: 
             <p className="text-[11px] text-gray-500 pt-1">
               {infoFerias.diasRestantes !== null
                 ? infoFerias.diasRestantes < 0
-                  ? `Vencido há ${Math.abs(infoFerias.diasRestantes)} dias.`
-                  : `Faltam ${infoFerias.diasRestantes} dias para o limite aquisitivo.`
-                : 'Defina a admissão para iniciar o ciclo.'}
+                 ? `Limite concessivo ultrapassado há ${Math.abs(infoFerias.diasRestantes)} dias.`
+                 : `Faltam ${infoFerias.diasRestantes} dias para o limite concessivo (24 meses do ciclo).`
+               : 'Defina a admissão para iniciar o ciclo.'}
             </p>
           </div>
         </div>
@@ -384,8 +386,9 @@ export function SecaoFerias({ onboarding, todosOnboardings, onFeriasAlterada }: 
               <span>Histórico de Concessões de Férias</span>
             </h4>
             <p className="text-xs text-gray-500 mt-0.5">
-              Registros de férias gozadas pelo técnico. Cada concessão reinicia o ciclo aquisitivo
-              no próximo aniversário do contrato (data de admissão).
+              Registros de férias gozadas pelo técnico. Cada concessão quitada avança o início do
+              período aquisitivo em +1 ano a partir do aniversário da data de admissão; o limite
+              concessivo ("Férias vencem em") fica 24 meses após o início do ciclo atual.
             </p>
           </div>
           <span className="text-xs text-gray-500 font-medium bg-gray-50 px-2.5 py-1 rounded-md border border-gray-200 self-start sm:self-center">
@@ -425,8 +428,8 @@ export function SecaoFerias({ onboarding, todosOnboardings, onFeriasAlterada }: 
           <div className="divide-y divide-gray-100 border border-gray-200 rounded-xl overflow-hidden bg-white">
             {concessoes.map((item, index) => {
               const isIntegral = item.tipo === 'integral'
-              const novoVenc = calcularAniversarioAquisitivo(dataAdmissaoEfetiva, item.data_inicio)
-
+             const ciclo = calcularCicloFerias(dataAdmissaoEfetiva, item.data_inicio)
+ 
               return (
                 <div
                   key={item.id}
@@ -459,7 +462,21 @@ export function SecaoFerias({ onboarding, todosOnboardings, onFeriasAlterada }: 
                     <div className="text-xs text-gray-600 space-y-0.5">
                       <p>
                         Próximo vencimento gerado (aniversário do contrato):{' '}
-                        <strong className="text-gray-800">{formatShortDate(novoVenc)}</strong>
+                       <strong className="text-gray-800">
+                         {formatShortDate(ciclo.fimAquisitivo || item.data_inicio)}
+                       </strong>{' '}
+                       (fim do período aquisitivo)
+                     </p>
+                     <p>
+                       Início do ciclo aquisitivo:{' '}
+                       <strong className="text-gray-800">
+                         {formatShortDate(ciclo.inicioAquisitivo || dataAdmissaoEfetiva)}
+                       </strong>{' '}
+                       • Férias vencem em:{' '}
+                       <strong className="text-gray-800">
+                         {formatShortDate(ciclo.fimConcessivo)}
+                       </strong>{' '}
+                       (24 meses após o início do ciclo)
                       </p>
                       {item.observacao && (
                         <p className="text-gray-500 italic bg-gray-50 p-1.5 rounded border border-gray-200/80 text-[11px]">
@@ -576,23 +593,37 @@ export function SecaoFerias({ onboarding, todosOnboardings, onFeriasAlterada }: 
               <div className="p-3 bg-emerald-50/80 border border-emerald-200 rounded-xl text-xs text-emerald-950 space-y-1">
                 <div className="flex items-center gap-1.5 font-bold text-emerald-900">
                   <Info className="w-4 h-4 text-emerald-600 shrink-0" />
-                  <span>Reinício do Ciclo Aquisitivo (Regra Fechada)</span>
+                  <span>Prévia do novo ciclo (Regra CLT — 2 períodos)</span>
                 </div>
-                <p>
-                  O novo vencimento das férias será o próximo aniversário do contrato (
-                  {dataAdmissaoEfetiva
-                    ? formatShortDate(dataAdmissaoEfetiva)
-                    : 'admissão não definida'}
-                  ) posterior a esta concessão:{' '}
-                  <strong>
-                    {formatShortDate(
-                      dataAdmissaoEfetiva
-                        ? calcularAniversarioAquisitivo(dataAdmissaoEfetiva, dataInicioConcessao)
-                        : calcularVencimentoFerias(dataInicioConcessao),
-                    )}
-                  </strong>
-                  .
-                </p>
+               {dataAdmissaoEfetiva && dataAdmissaoEfetiva.length >= 10 ? (
+                 (() => {
+                   const previa = calcularCicloFerias(dataAdmissaoEfetiva, dataInicioConcessao)
+                   return (
+                     <>
+                       <p>
+                         Esta concessão quita o ciclo iniciado em{' '}
+                         <strong>{formatShortDate(previa.inicioAquisitivo)}</strong>, avançando o
+                         início do próximo período aquisitivo em +1 ano (aniversário da admissão em{' '}
+                         {formatShortDate(dataAdmissaoEfetiva)}):{' '}
+                         <strong>{formatShortDate(previa.fimAquisitivo)}</strong> (fim do período
+                         aquisitivo).
+                       </p>
+                       <p>
+                         Férias vencem em:{' '}
+                         <strong>{formatShortDate(previa.fimConcessivo)}</strong> — 12 meses após o
+                         fim do período aquisitivo (total de 24 meses desde o início do novo ciclo).
+                         Vencido (🔴) somente se a data atual ultrapassar esse limite.
+                       </p>
+                     </>
+                   )
+                 })()
+               ) : (
+                 <p>
+                   Admissão não definida: o novo limite será{' '}
+                   <strong>{formatShortDate(calcularVencimentoFerias(dataInicioConcessao))}</strong>{' '}
+                   (24 meses após o início das férias).
+                 </p>
+               )}
               </div>
             )}
 
@@ -666,13 +697,16 @@ export function SecaoFerias({ onboarding, todosOnboardings, onFeriasAlterada }: 
               <div className="p-3 bg-slate-50 border border-slate-200 rounded-xl text-xs text-slate-700 space-y-1">
                 <p>
                   <strong>Novo vencimento aquisitivo previsto:</strong>{' '}
-                  <span className="font-bold text-gray-900">
-                    {formatShortDate(calcularVencimentoFerias(novaDataAdmissao))}
-                  </span>
+                 <span className="font-bold text-gray-900">
+                   {formatShortDate(calcularCicloFerias(novaDataAdmissao).fimAquisitivo)}
+                 </span>{' '}
+                 (fim do 1º período aquisitivo, 12 meses após a admissão)
                 </p>
                 <p className="text-[11px] text-gray-500">
-                  O vencimento nunca é digitado manualmente, garantindo a integridade dos 12 meses
-                  do período aquisitivo.
+                 &quot;Férias vencem em&quot;:{' '}
+                 <strong>{formatShortDate(calcularCicloFerias(novaDataAdmissao).fimConcessivo)}</strong>{' '}
+                 — 24 meses após a admissão (12 aquisitivo + 12 concessivo). O vencimento nunca é
+                 digitado manualmente, garantindo a integridade do cálculo.
                 </p>
               </div>
             )}

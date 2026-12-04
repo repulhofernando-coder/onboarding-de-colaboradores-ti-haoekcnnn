@@ -31,7 +31,7 @@ import type {
   FeriasConcessaoModel,
 } from '@/types/onboarding'
 import { Palmtree } from 'lucide-react'
-import { calcularVencimentoFerias, calcularAniversarioAquisitivo } from '@/services/ferias'
+import { calcularVencimentoFerias, calcularCicloFerias, avancarAnos } from '@/services/ferias'
 
 export interface SecaoTrajetoriaProps {
   colaboradorAtual: Onboarding
@@ -97,14 +97,14 @@ export function SecaoTrajetoria({
     // 0. Marco Oficial da Data de Contratação (Admissão)
     const dataAdmissaoOficial = colaboradorAtual.data_admissao || colaboradorAtual.data_inicio
     if (dataAdmissaoOficial) {
-      const vencInicial = calcularVencimentoFerias(dataAdmissaoOficial)
+      const cicloInicial = calcularCicloFerias(dataAdmissaoOficial)
       lista.push({
         id: `admissao-${colaboradorAtual.id}`,
         dataHora: dataAdmissaoOficial,
         tipo: 'contratacao',
         titulo: 'Data Oficial de Contratação (Admissão)',
         subtitulo: `Início do vínculo funcional e do 1º período aquisitivo de férias`,
-        detalhes: `Colaborador admitido oficialmente em ${formatShortDate(dataAdmissaoOficial)}. Vencimento inicial de férias projetado para ${formatShortDate(vencInicial)} (12 meses após a contratação).`,
+        detalhes: `Colaborador admitido oficialmente em ${formatShortDate(dataAdmissaoOficial)}. Fim do 1º período aquisitivo: ${formatShortDate(cicloInicial.fimAquisitivo)} (12 meses). Férias vencem em ${formatShortDate(cicloInicial.fimConcessivo)} — 24 meses após a admissão (12 aquisitivo + 12 concessivo).`,
         badgeLabel: 'Admissão Oficial',
         badgeColor: 'bg-emerald-100 text-emerald-900 border-emerald-300 font-bold',
         linkOnboardingId: colaboradorAtual.id,
@@ -463,8 +463,11 @@ export function SecaoTrajetoria({
       const isIntegral = conc.tipo === 'integral'
       const tipoLabel = isIntegral ? 'Férias Integrais (30 dias)' : 'Férias Fracionadas'
       const admissaoBase = colaboradorAtual.data_admissao || colaboradorAtual.data_inicio || ''
-      const novoVenc = admissaoBase
-        ? calcularAniversarioAquisitivo(admissaoBase, conc.data_inicio)
+      const ciclo = admissaoBase
+        ? calcularCicloFerias(admissaoBase, conc.data_inicio)
+        : null
+      const limite24m = ciclo
+        ? ciclo.fimConcessivo
         : calcularVencimentoFerias(conc.data_inicio)
 
       lista.push({
@@ -472,8 +475,8 @@ export function SecaoTrajetoria({
         dataHora: conc.data_inicio,
         tipo: 'ferias_concessao',
         titulo: `Concessão de Férias (${tipoLabel})`,
-        subtitulo: `Início do descanso em ${formatShortDate(conc.data_inicio)} • Reinício do ciclo aquisitivo`,
-        detalhes: `Período de férias gozado pelo colaborador. O ciclo aquisitivo reinicia no próximo aniversário do contrato (${admissaoBase ? `admissão em ${formatShortDate(admissaoBase)}` : 'admissão não definida'}), com vencimento projetado para ${formatShortDate(novoVenc)}.${conc.observacao ? ` Obs: ${conc.observacao}` : ''}`,
+        subtitulo: `Início do descanso em ${formatShortDate(conc.data_inicio)} • Conclusão do ciclo aquisitivo`,
+        detalhes: `Período de férias gozado pelo colaborador${ciclo ? `. Concessão quita o ciclo iniciado em ${formatShortDate(ciclo.inicioAquisitivo)} (fim do período aquisitivo: ${formatShortDate(ciclo.fimAquisitivo)}, 12 meses); o novo ciclo avança +1 ano sobre o aniversário da admissão${admissaoBase ? ` (${formatShortDate(admissaoBase)})` : ''}` : ''}. "Férias vencem em": ${formatShortDate(limite24m)} — 24 meses após o início do ciclo atual (12 aquisitivo + 12 concessivo).${conc.observacao ? ` Obs: ${conc.observacao}` : ''}`,
         autorNome: conc.registrado_por_nome || conc.expand?.registrado_por?.name || 'RH',
         autorRole: 'RH',
         badgeLabel: isIntegral ? 'Férias 30d' : 'Férias Fracionadas',

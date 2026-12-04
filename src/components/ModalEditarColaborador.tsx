@@ -178,8 +178,8 @@ export function ModalEditarColaborador({
       }
       if (admissaoMudou) {
         payloadUpdate.data_admissao = novaAdmissao
-        // Regra CLT: novo vencimento = aniversário do contrato (admissão + 12m). Se houver
-        // concessão registrada, o vencimento é o próximo aniversário posterior a ela.
+        // Regra CLT completa: novo limite = início do ciclo atual (aniversário da admissão,
+        // avançado +1 ano por concessão quitada) + 24 meses (12 aquisitivo + 12 concessivo).
         let concessaoMaisRecente: string | null = null
         try {
           const regs = await pb.collection('ferias_concessoes').getList(1, 1, {
@@ -190,9 +190,10 @@ export function ModalEditarColaborador({
         } catch (errConc) {
           console.warn('[ModalEditarColaborador] Erro ao buscar concessões de férias:', errConc)
         }
-        payloadUpdate.ferias_vencimento = concessaoMaisRecente
-          ? calcularAniversarioAquisitivo(novaAdmissao, concessaoMaisRecente)
-          : calcularVencimentoFerias(novaAdmissao)
+        payloadUpdate.ferias_vencimento = calcularAniversarioAquisitivo(
+          novaAdmissao,
+          concessaoMaisRecente,
+        )
       }
 
       const dadosAtualizados = await onboardingService.update(onboarding.id, payloadUpdate)
@@ -427,12 +428,13 @@ export function ModalEditarColaborador({
 
             <div className="text-[11px] text-emerald-800 space-y-0.5 pt-0.5">
               <p>
-                <strong>Vencimento de Férias:</strong> Calculado automaticamente pelo sistema como{' '}
-                <strong>12 meses após a admissão</strong> (período aquisitivo). Nunca digitável.
+                <strong>Vencimento de Férias:</strong> Calculado automaticamente pela regra CLT
+                completa — "Férias vencem em" = aniversário da admissão avançado +1 ano por ciclo
+                quitado <strong>+ 24 meses</strong> (12 aquisitivo + 12 concessivo). Nunca digitável.
               </p>
               {dataAdmissao && (
                 <p className="font-semibold text-emerald-900">
-                  Novo vencimento previsto:{' '}
+                  Novo limite concessivo previsto:{' '}
                   {formatShortDate(calcularVencimentoFerias(dataAdmissao))}
                 </p>
               )}

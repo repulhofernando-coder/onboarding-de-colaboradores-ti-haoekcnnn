@@ -1571,34 +1571,39 @@ export default function Manual() {
                   de admissão. O papel <strong>Gestão</strong> apenas visualiza.
                 </li>
                 <li>
-                  <strong>Cálculo do Vencimento:</strong> Calculado automaticamente pelo sistema
-                  como <strong>12 meses após a data de admissão</strong> (período aquisitivo). O
-                  campo de vencimento nunca pode ser digitado manualmente.
+                  <strong>Cálculo do Vencimento (Regra CLT completa — 2 períodos):</strong> O ciclo
+                  é sempre ancorado no aniversário da <strong>Data de Admissão</strong>. Cada ciclo
+                  quitado no Histórico de Concessões avança o início do Período Aquisitivo em +1
+                  ano. O <strong>fim do Período Aquisitivo</strong> é 12 meses após o início do
+                  ciclo atual, e <strong>"Férias vencem em"</strong> (fim do período concessivo) é
+                  12 meses após o fim do aquisitivo — totalizando <strong>24 meses</strong> desde o
+                  início do ciclo. O campo de vencimento nunca pode ser digitado manualmente.
                 </li>
                 <li>
                   <strong>Sinalização Visual por Cores (Cards, Lista e Perfil):</strong>
                   <ul className="list-circle list-inside pl-4 mt-1 space-y-0.5 text-xs">
                     <li>
                       <strong className="text-emerald-700">🟢 Em dia:</strong> faltam mais de 30
-                      dias para o vencimento do período aquisitivo.
+                      dias para o limite concessivo (24 meses do ciclo).
                     </li>
                     <li>
                       <strong className="text-amber-700">🟡 Vencendo nos próximos 30 dias:</strong>{' '}
-                      faltam entre 0 e 30 dias para vencer.
+                      faltam entre 0 e 30 dias para o limite concessivo.
                     </li>
                     <li>
-                      <strong className="text-red-700">🔴 Vencido:</strong> prazo aquisitivo
-                      ultrapassado (necessita de concessão imediata).
+                      <strong className="text-red-700">🔴 Vencido:</strong> data atual{' '}
+                      <strong>ultrapassou</strong> o limite concessivo de 24 meses (necessita de
+                      concessão imediata).
                     </li>
                   </ul>
                 </li>
                 <li>
                   <strong>Registro de Concessão de Férias:</strong> Quando as férias são tiradas, o
                   RH ou Admin registra a data de início e a modalidade (<strong>Integral</strong> ou{' '}
-                  <strong>Fracionada</strong>). O sistema{' '}
-                  <strong>reinicia automaticamente o ciclo</strong> (novo vencimento = 12 meses após
-                  a data de início registrada) e alimenta a <strong>Trajetória</strong> com badge
-                  temático.
+                  <strong>Fracionada</strong>). A concessão <strong>quita o ciclo vigente</strong> e
+                  o próximo período aquisitivo avança +1 ano sobre o aniversário da admissão (novo
+                  "Férias vencem em" = início do novo ciclo + 24 meses), alimentando a{' '}
+                  <strong>Trajetória</strong> com badge temático.
                 </li>
                 <li>
                   <strong>Alerta na Visão Geral:</strong> Banner no topo do Dashboard com contagem
