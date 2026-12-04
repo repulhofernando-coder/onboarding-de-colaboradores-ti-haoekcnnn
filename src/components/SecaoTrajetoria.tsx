@@ -31,7 +31,7 @@ import type {
   FeriasConcessaoModel,
 } from '@/types/onboarding'
 import { Palmtree } from 'lucide-react'
-import { calcularVencimentoFerias } from '@/services/ferias'
+import { calcularVencimentoFerias, calcularAniversarioAquisitivo } from '@/services/ferias'
 
 export interface SecaoTrajetoriaProps {
   colaboradorAtual: Onboarding
@@ -462,7 +462,10 @@ export function SecaoTrajetoria({
     concessoesFerias.forEach((conc) => {
       const isIntegral = conc.tipo === 'integral'
       const tipoLabel = isIntegral ? 'Férias Integrais (30 dias)' : 'Férias Fracionadas'
-      const novoVenc = calcularVencimentoFerias(conc.data_inicio)
+      const admissaoBase = colaboradorAtual.data_admissao || colaboradorAtual.data_inicio || ''
+      const novoVenc = admissaoBase
+        ? calcularAniversarioAquisitivo(admissaoBase, conc.data_inicio)
+        : calcularVencimentoFerias(conc.data_inicio)
 
       lista.push({
         id: `ferias-${conc.id}`,
@@ -470,7 +473,7 @@ export function SecaoTrajetoria({
         tipo: 'ferias_concessao',
         titulo: `Concessão de Férias (${tipoLabel})`,
         subtitulo: `Início do descanso em ${formatShortDate(conc.data_inicio)} • Reinício do ciclo aquisitivo`,
-        detalhes: `Período de férias gozado pelo colaborador. O sistema reiniciou o ciclo de férias com novo vencimento projetado para ${formatShortDate(novoVenc)} (12 meses após a data de início).${conc.observacao ? ` Obs: ${conc.observacao}` : ''}`,
+        detalhes: `Período de férias gozado pelo colaborador. O ciclo aquisitivo reinicia no próximo aniversário do contrato (${admissaoBase ? `admissão em ${formatShortDate(admissaoBase)}` : 'admissão não definida'}), com vencimento projetado para ${formatShortDate(novoVenc)}.${conc.observacao ? ` Obs: ${conc.observacao}` : ''}`,
         autorNome: conc.registrado_por_nome || conc.expand?.registrado_por?.name || 'RH',
         autorRole: 'RH',
         badgeLabel: isIntegral ? 'Férias 30d' : 'Férias Fracionadas',

@@ -41,6 +41,7 @@ import {
   feriasService,
   avaliarStatusFerias,
   calcularVencimentoFerias,
+  calcularAniversarioAquisitivo,
   type FeriasCalculoInfo,
 } from '@/services/ferias'
 import type { Onboarding, FeriasConcessaoModel, TipoConcessaoFerias } from '@/types/onboarding'
@@ -317,8 +318,9 @@ export function SecaoFerias({ onboarding, todosOnboardings, onFeriasAlterada }: 
               <Clock className="w-4 h-4 text-gray-400" />
             </div>
             <p className="text-[11px] text-gray-600 pt-1">
-              <strong>Calculado automaticamente</strong> (12 meses após a admissão ou última
-              concessão).
+              <strong>Calculado automaticamente</strong> pela regra CLT: aniversário da data de
+              admissão (12 meses). Concessões lançadas após o vencimento avançam o ciclo para o
+              próximo aniversário do contrato.
             </p>
           </div>
 
@@ -383,7 +385,7 @@ export function SecaoFerias({ onboarding, todosOnboardings, onFeriasAlterada }: 
             </h4>
             <p className="text-xs text-gray-500 mt-0.5">
               Registros de férias gozadas pelo técnico. Cada concessão reinicia o ciclo aquisitivo
-              por 12 meses.
+              no próximo aniversário do contrato (data de admissão).
             </p>
           </div>
           <span className="text-xs text-gray-500 font-medium bg-gray-50 px-2.5 py-1 rounded-md border border-gray-200 self-start sm:self-center">
@@ -423,7 +425,7 @@ export function SecaoFerias({ onboarding, todosOnboardings, onFeriasAlterada }: 
           <div className="divide-y divide-gray-100 border border-gray-200 rounded-xl overflow-hidden bg-white">
             {concessoes.map((item, index) => {
               const isIntegral = item.tipo === 'integral'
-              const novoVenc = calcularVencimentoFerias(item.data_inicio)
+              const novoVenc = calcularAniversarioAquisitivo(dataAdmissaoEfetiva, item.data_inicio)
 
               return (
                 <div
@@ -456,7 +458,7 @@ export function SecaoFerias({ onboarding, todosOnboardings, onFeriasAlterada }: 
 
                     <div className="text-xs text-gray-600 space-y-0.5">
                       <p>
-                        Próximo vencimento gerado:{' '}
+                        Próximo vencimento gerado (aniversário do contrato):{' '}
                         <strong className="text-gray-800">{formatShortDate(novoVenc)}</strong>
                       </p>
                       {item.observacao && (
@@ -577,9 +579,19 @@ export function SecaoFerias({ onboarding, todosOnboardings, onFeriasAlterada }: 
                   <span>Reinício do Ciclo Aquisitivo (Regra Fechada)</span>
                 </div>
                 <p>
-                  O novo vencimento das férias será calculado automaticamente para:{' '}
-                  <strong>{formatShortDate(calcularVencimentoFerias(dataInicioConcessao))}</strong>{' '}
-                  (12 meses após a data de início registrada).
+                  O novo vencimento das férias será o próximo aniversário do contrato (
+                  {dataAdmissaoEfetiva
+                    ? formatShortDate(dataAdmissaoEfetiva)
+                    : 'admissão não definida'}
+                  ) posterior a esta concessão:{' '}
+                  <strong>
+                    {formatShortDate(
+                      dataAdmissaoEfetiva
+                        ? calcularAniversarioAquisitivo(dataAdmissaoEfetiva, dataInicioConcessao)
+                        : calcularVencimentoFerias(dataInicioConcessao),
+                    )}
+                  </strong>
+                  .
                 </p>
               </div>
             )}

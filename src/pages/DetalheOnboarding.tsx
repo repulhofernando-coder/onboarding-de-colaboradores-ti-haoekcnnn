@@ -2156,20 +2156,35 @@ export default function DetalheOnboarding() {
               Buscando usuário correspondente...
             </div>
           ) : onboarding?.usuario_id && onboarding.expand?.usuario_id ? (
-            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 border border-emerald-200 bg-emerald-50 rounded-xl p-4">
+            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 border-2 border-emerald-300 bg-emerald-50 rounded-xl p-4">
               <div className="flex items-center gap-3">
                 <div className="w-10 h-10 rounded-full bg-emerald-600 text-white flex items-center justify-center font-bold text-sm shrink-0">
                   {(onboarding.expand.usuario_id.name || '?').charAt(0).toUpperCase()}
                 </div>
                 <div>
-                  <p className="text-sm font-bold text-gray-900">
-                    {onboarding.expand.usuario_id.name || 'Usuário'}
+                  <div className="flex flex-wrap items-center gap-2">
+                    <span
+                      className="inline-flex items-center gap-1 rounded-full bg-emerald-600 px-2.5 py-0.5 text-[10px] font-extrabold uppercase tracking-wide text-white"
+                      aria-label="Conta vinculada a esta ficha"
+                    >
+                      <ShieldCheck className="w-3 h-3" aria-hidden="true" />
+                      Vinculada
+                    </span>
+                    <p className="text-sm font-bold text-gray-900">
+                      {onboarding.expand.usuario_id.name || 'Usuário'}
+                    </p>
+                  </div>
+                  <p className="text-xs text-gray-600 mt-0.5">
+                    <span className="font-semibold text-gray-700">
+                      {ROLES_INFO[onboarding.expand.usuario_id.role]?.label ||
+                        onboarding.expand.usuario_id.role ||
+                        'papel não definido'}
+                    </span>
+                    {' • '}
+                    <span>{onboarding.expand.usuario_id.email || 'sem e-mail'}</span>
                   </p>
-                  <p className="text-xs text-gray-600">
-                    {onboarding.expand.usuario_id.email || 'sem e-mail'} •{' '}
-                    {ROLES_INFO[onboarding.expand.usuario_id.role]?.label ||
-                      onboarding.expand.usuario_id.role ||
-                      'papel não definido'}
+                  <p className="text-[11px] text-emerald-700 mt-1 font-medium">
+                    Esta conta de acesso está vinculada à ficha deste colaborador.
                   </p>
                 </div>
               </div>
@@ -2192,8 +2207,20 @@ export default function DetalheOnboarding() {
               )}
             </div>
           ) : (
-            <div className="border border-gray-200 bg-gray-50 rounded-xl p-4 text-xs text-gray-500">
-              Nenhum usuário do sistema vinculado a esta ficha ainda.
+            <div className="border border-gray-200 bg-gray-50 rounded-xl p-4 space-y-1">
+              <div className="flex items-center gap-2">
+                <span
+                  className="inline-flex items-center rounded-full bg-gray-200 px-2.5 py-0.5 text-[10px] font-extrabold uppercase tracking-wide text-gray-600"
+                  aria-label="Nenhuma conta vinculada a esta ficha"
+                >
+                  <Link2 className="w-3 h-3 mr-1" aria-hidden="true" />
+                  Não vinculada
+                </span>
+                <p className="text-xs font-semibold text-gray-700">Nenhuma conta vinculada</p>
+              </div>
+              <p className="text-xs text-gray-500">
+                Esta ficha de colaborador ainda não está conectada a uma conta de acesso ao sistema.
+              </p>
             </div>
           )}
 

@@ -27,7 +27,7 @@ import {
   setorService,
   questionarioService,
 } from '@/services/onboarding'
-import { calcularVencimentoFerias } from '@/services/ferias'
+import { calcularVencimentoFerias, calcularAniversarioAquisitivo } from '@/services/ferias'
 import { formatShortDate } from '@/lib/dateUtils'
 import pb from '@/lib/pocketbase/client'
 import type { Onboarding, User, SetorModel, Questionario } from '@/types/onboarding'
@@ -178,7 +178,21 @@ export function ModalEditarColaborador({
       }
       if (admissaoMudou) {
         payloadUpdate.data_admissao = novaAdmissao
-        payloadUpdate.ferias_vencimento = calcularVencimentoFerias(novaAdmissao)
+        // Regra CLT: novo vencimento = aniversário do contrato (admissão + 12m). Se houver
+        // concessão registrada, o vencimento é o próximo aniversário posterior a ela.
+        let concessaoMaisRecente: string | null = null
+        try {
+          const regs = await pb.collection('ferias_concessoes').getList(1, 1, {
+            filter: `onboarding = '${onboarding.id}'`,
+            sort: '-data_inicio',
+          })
+          concessaoMaisRecente = regs.items[0]?.data_inicio?.slice(0, 10) || null
+        } catch (errConc) {
+          console.warn('[ModalEditarColaborador] Erro ao buscar concessões de férias:', errConc)
+        }
+        payloadUpdate.ferias_vencimento = concessaoMaisRecente
+          ? calcularAniversarioAquisitivo(novaAdmissao, concessaoMaisRecente)
+          : calcularVencimentoFerias(novaAdmissao)
       }
 
       const dadosAtualizados = await onboardingService.update(onboarding.id, payloadUpdate)
