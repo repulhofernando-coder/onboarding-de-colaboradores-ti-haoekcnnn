@@ -2225,49 +2225,46 @@ export default function DetalheOnboarding() {
           )}
 
           {/* Sugestão de 1 clique por e-mail */}
-          {(isAdmin || isRH) &&
-            !onboarding?.usuario_id &&
-            usuarioSugerido &&
-            usuarioSugerido.id !== onboarding?.usuario_id && (
-              <div className="border border-amber-200 bg-amber-50 rounded-xl p-4 space-y-2">
-                <div className="flex items-start gap-2">
-                  <Info className="w-4 h-4 text-amber-600 shrink-0 mt-0.5" />
-                  <p className="text-xs text-amber-800">
-                    Encontramos um usuário do sistema com o mesmo e-mail do colaborador (
-                    <span className="font-semibold">{onboarding?.colaborador_email}</span>):
+          {(isAdmin || isRH) && !onboarding?.usuario_id && usuarioSugerido && (
+            <div className="border border-amber-200 bg-amber-50 rounded-xl p-4 space-y-2">
+              <div className="flex items-start gap-2">
+                <Info className="w-4 h-4 text-amber-600 shrink-0 mt-0.5" />
+                <p className="text-xs text-amber-800">
+                  Encontramos um usuário do sistema com o mesmo e-mail do colaborador (
+                  <span className="font-semibold">{onboarding?.colaborador_email}</span>):
+                </p>
+              </div>
+              <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 pl-6">
+                <div>
+                  <p className="text-sm font-bold text-gray-900">
+                    {usuarioSugerido.name || 'Usuário'}
+                  </p>
+                  <p className="text-xs text-gray-600">
+                    {usuarioSugerido.email} •{' '}
+                    {ROLES_INFO[usuarioSugerido.role]?.label ||
+                      usuarioSugerido.role ||
+                      'papel não definido'}
                   </p>
                 </div>
-                <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 pl-6">
-                  <div>
-                    <p className="text-sm font-bold text-gray-900">
-                      {usuarioSugerido.name || 'Usuário'}
-                    </p>
-                    <p className="text-xs text-gray-600">
-                      {usuarioSugerido.email} •{' '}
-                      {ROLES_INFO[usuarioSugerido.role]?.label ||
-                        usuarioSugerido.role ||
-                        'papel não definido'}
-                    </p>
-                  </div>
-                  <Button
-                    type="button"
-                    size="sm"
-                    disabled={salvandoVinculo}
-                    onClick={() => handleVincularUsuario(usuarioSugerido.id)}
-                  >
-                    {salvandoVinculo ? (
-                      <Loader2 className="w-4 h-4 animate-spin" />
-                    ) : (
-                      <Link2 className="w-4 h-4" />
-                    )}
-                    <span>
-                      Vincular a {usuarioSugerido.name || 'usuário'} (
-                      {ROLES_INFO[usuarioSugerido.role]?.label || usuarioSugerido.role || 'Gestão'})
-                    </span>
-                  </Button>
-                </div>
+                <Button
+                  type="button"
+                  size="sm"
+                  disabled={salvandoVinculo}
+                  onClick={() => handleVincularUsuario(usuarioSugerido.id)}
+                >
+                  {salvandoVinculo ? (
+                    <Loader2 className="w-4 h-4 animate-spin" />
+                  ) : (
+                    <Link2 className="w-4 h-4" />
+                  )}
+                  <span>
+                    Vincular a {usuarioSugerido.name || 'usuário'} (
+                    {ROLES_INFO[usuarioSugerido.role]?.label || usuarioSugerido.role || 'Gestão'})
+                  </span>
+                </Button>
               </div>
-            )}
+            </div>
+          )}
 
           {/* Vinculação manual (Admin/RH) */}
           {(isAdmin || isRH) && (
@@ -2294,12 +2291,14 @@ export default function DetalheOnboarding() {
                     />
                   </SelectTrigger>
                   <SelectContent>
-                    {usuariosDisponiveisVinculo.map((u) => (
-                      <SelectItem key={u.id} value={u.id}>
-                        {u.name || u.email} ({u.email}) —{' '}
-                        {ROLES_INFO[u.role]?.label || u.role || 'sem papel'}
-                      </SelectItem>
-                    ))}
+                    {usuariosDisponiveisVinculo
+                      .filter((u) => u.id !== onboarding?.usuario_id)
+                      .map((u) => (
+                        <SelectItem key={u.id} value={u.id}>
+                          {u.name || u.email} ({u.email}) —{' '}
+                          {ROLES_INFO[u.role]?.label || u.role || 'sem papel'}
+                        </SelectItem>
+                      ))}
                   </SelectContent>
                 </Select>
                 <Button

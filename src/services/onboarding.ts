@@ -509,7 +509,10 @@ export const onboardingService = {
 
   async getById(id: string): Promise<Onboarding> {
     return pb.collection('onboardings').getOne<Onboarding>(id, {
-      expand: 'gestor_id,etapa1_concluida_por,etapa2_concluida_por,setor_ref,questionario_id',
+      // usuario_id no expand: necessário para o card/badge "VINCULADA" da aba Vínculo
+      // do Usuário no perfil do colaborador renderizarem imediatamente após vincular.
+      expand:
+        'gestor_id,etapa1_concluida_por,etapa2_concluida_por,setor_ref,questionario_id,usuario_id',
     })
   },
 
@@ -569,12 +572,21 @@ export const onboardingService = {
     colaboradorNome?: string
     emailColaborador?: string
   }): Promise<Onboarding> {
-    const usuarioNome = params.usuarioNome || params.autor?.nome || ''
-    const usuarioRole = params.usuarioRole || params.autor?.role
+    // Carrega o usuário alvo para registrar nome/papel CORRETOS na auditoria
+    // (o fallback anterior usava o nome do autor da ação, o que poluía a trilha).
+    let usuarioAlvo: User | null = null
+    try {
+      usuarioAlvo = await pb.collection('users').getOne<User>(params.usuarioId)
+    } catch {
+      usuarioAlvo = null
+    }
+    const usuarioNome = params.usuarioNome || usuarioAlvo?.name || params.autor?.nome || ''
+    const usuarioRole = params.usuarioRole || usuarioAlvo?.role || params.autor?.role
 
     // Anti-duplicidade: o usuário já está vinculado a outra ficha?
     const existentes = await pb.collection('onboardings').getFullList<Onboarding>({
       filter: `usuario_id = '${params.usuarioId}'`,
+      fields: 'id,colaborador_nome,usuario_id',
     })
     const outra = existentes.find((o) => o.id !== params.onboardingId)
     if (outra) {
@@ -583,9 +595,13 @@ export const onboardingService = {
       )
     }
 
-    const atualizado = await pb.collection('onboardings').update<Onboarding>(params.onboardingId, {
-      usuario_id: params.usuarioId,
-    })
+    const atualizado = await pb
+      .collection('onboardings')
+      .update<Onboarding>(
+        params.onboardingId,
+        { usuario_id: params.usuarioId },
+        { expand: 'usuario_id' },
+      )
 
     await auditoriaService.registrar({
       onboardingId: params.onboardingId,
@@ -617,11 +633,25 @@ export const onboardingService = {
     autor?: { id: string; nome: string; role?: string }
     colaboradorNome?: string
   }): Promise<Onboarding> {
-    const usuarioNome = params.usuarioNome || params.autor?.nome || ''
-    const usuarioRole = params.usuarioRole || params.autor?.role
-
-    const atual = await pb.collection('onboardings').getOne<Onboarding>(params.onboardingId)
+    const atual = await pb.collection('onboardings').getOne<Onboarding>(params.onboardingId, {
+      expand: 'usuario_id',
+    })
     const usuarioAnterior = params.usuarioId || atual.usuario_id
+
+    // Nome/papel do usuário que estava vinculado, para a auditoria
+    let nomeAnterior = params.usuarioNome || ''
+    let roleAnterior = params.usuarioRole
+    if ((!nomeAnterior || !roleAnterior) && usuarioAnterior) {
+      try {
+        const uAnterior = await pb.collection('users').getOne<User>(usuarioAnterior)
+        nomeAnterior = nomeAnterior || uAnterior.name || ''
+        roleAnterior = roleAnterior || uAnterior.role
+      } catch {
+        /* ignora: auditoria usa o que tiver */
+      }
+    }
+    const usuarioNome = nomeAnterior || params.autor?.nome || ''
+    const usuarioRole = roleAnterior || params.autor?.role
 
     const atualizado = await pb.collection('onboardings').update<Onboarding>(params.onboardingId, {
       usuario_id: null,
