@@ -286,6 +286,7 @@ export interface Onboarding extends RecordModel {
   questionario_id?: string
   data_admissao?: string
   ferias_vencimento?: string
+  periodo_aquisitivo_inicio?: string
   sem_onboarding?: boolean
   desligado?: boolean
   desligado_em?: string

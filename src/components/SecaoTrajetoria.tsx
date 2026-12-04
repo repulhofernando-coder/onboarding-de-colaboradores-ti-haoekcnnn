@@ -31,7 +31,11 @@ import type {
   FeriasConcessaoModel,
 } from '@/types/onboarding'
 import { Palmtree } from 'lucide-react'
-import { calcularVencimentoFerias, calcularCicloFerias, avancarAnos } from '@/services/ferias'
+import {
+  calcularVencimentoFerias,
+  calcularAniversarioAquisitivo,
+  avancarAnos,
+} from '@/services/ferias'
 
 export interface SecaoTrajetoriaProps {
   colaboradorAtual: Onboarding
@@ -97,14 +101,15 @@ export function SecaoTrajetoria({
     // 0. Marco Oficial da Data de Contratação (Admissão)
     const dataAdmissaoOficial = colaboradorAtual.data_admissao || colaboradorAtual.data_inicio
     if (dataAdmissaoOficial) {
-      const cicloInicial = calcularCicloFerias(dataAdmissaoOficial)
+      const inicioPadrao = calcularAniversarioAquisitivo(dataAdmissaoOficial)
+      const vencPadrao = calcularVencimentoFerias(avancarAnos(inicioPadrao, 1))
       lista.push({
         id: `admissao-${colaboradorAtual.id}`,
         dataHora: dataAdmissaoOficial,
         tipo: 'contratacao',
         titulo: 'Data Oficial de Contratação (Admissão)',
         subtitulo: `Início do vínculo funcional e do 1º período aquisitivo de férias`,
-        detalhes: `Colaborador admitido oficialmente em ${formatShortDate(dataAdmissaoOficial)}. Fim do 1º período aquisitivo: ${formatShortDate(cicloInicial.fimAquisitivo)} (12 meses). Férias vencem em ${formatShortDate(cicloInicial.fimConcessivo)} — 24 meses após a admissão (12 aquisitivo + 12 concessivo).`,
+        detalhes: `Colaborador admitido oficialmente em ${formatShortDate(dataAdmissaoOficial)}. Período Aquisitivo Atual (padrão): ${formatShortDate(inicioPadrao)} — último aniversário da admissão. "Férias vencem em": ${formatShortDate(vencPadrao)} — 12 meses após o fim do aquisitivo (ajustável pelo RH/Admin).`,
         badgeLabel: 'Admissão Oficial',
         badgeColor: 'bg-emerald-100 text-emerald-900 border-emerald-300 font-bold',
         linkOnboardingId: colaboradorAtual.id,
@@ -462,21 +467,15 @@ export function SecaoTrajetoria({
     concessoesFerias.forEach((conc) => {
       const isIntegral = conc.tipo === 'integral'
       const tipoLabel = isIntegral ? 'Férias Integrais (30 dias)' : 'Férias Fracionadas'
-      const admissaoBase = colaboradorAtual.data_admissao || colaboradorAtual.data_inicio || ''
-      const ciclo = admissaoBase
-        ? calcularCicloFerias(admissaoBase, conc.data_inicio)
-        : null
-      const limite24m = ciclo
-        ? ciclo.fimConcessivo
-        : calcularVencimentoFerias(conc.data_inicio)
+      const detalhes = `Férias gozadas iniciadas em ${formatShortDate(conc.data_inicio)}. Ao ser registrada, esta concessão avançou o Período Aquisitivo Atual em +1 ano e, com isso, o "Férias vencem em" também avançou (sempre fim do aquisitivo + 12 meses).${conc.observacao ? ` Obs: ${conc.observacao}` : ''}`
 
       lista.push({
         id: `ferias-${conc.id}`,
         dataHora: conc.data_inicio,
         tipo: 'ferias_concessao',
         titulo: `Concessão de Férias (${tipoLabel})`,
-        subtitulo: `Início do descanso em ${formatShortDate(conc.data_inicio)} • Conclusão do ciclo aquisitivo`,
-        detalhes: `Período de férias gozado pelo colaborador${ciclo ? `. Concessão quita o ciclo iniciado em ${formatShortDate(ciclo.inicioAquisitivo)} (fim do período aquisitivo: ${formatShortDate(ciclo.fimAquisitivo)}, 12 meses); o novo ciclo avança +1 ano sobre o aniversário da admissão${admissaoBase ? ` (${formatShortDate(admissaoBase)})` : ''}` : ''}. "Férias vencem em": ${formatShortDate(limite24m)} — 24 meses após o início do ciclo atual (12 aquisitivo + 12 concessivo).${conc.observacao ? ` Obs: ${conc.observacao}` : ''}`,
+        subtitulo: `Início do descanso em ${formatShortDate(conc.data_inicio)} • Avanço de +1 ano no Período Aquisitivo Atual`,
+        detalhes,
         autorNome: conc.registrado_por_nome || conc.expand?.registrado_por?.name || 'RH',
         autorRole: 'RH',
         badgeLabel: isIntegral ? 'Férias 30d' : 'Férias Fracionadas',

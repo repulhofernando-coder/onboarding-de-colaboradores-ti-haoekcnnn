@@ -27,7 +27,11 @@ import {
   setorService,
   questionarioService,
 } from '@/services/onboarding'
-import { calcularVencimentoFerias, calcularAniversarioAquisitivo } from '@/services/ferias'
+import {
+  calcularVencimentoFerias,
+  calcularAniversarioAquisitivo,
+  avancarAnos,
+} from '@/services/ferias'
 import { formatShortDate } from '@/lib/dateUtils'
 import pb from '@/lib/pocketbase/client'
 import type { Onboarding, User, SetorModel, Questionario } from '@/types/onboarding'
@@ -178,22 +182,12 @@ export function ModalEditarColaborador({
       }
       if (admissaoMudou) {
         payloadUpdate.data_admissao = novaAdmissao
-        // Regra CLT completa: novo limite = início do ciclo atual (aniversário da admissão,
-        // avançado +1 ano por concessão quitada) + 24 meses (12 aquisitivo + 12 concessivo).
-        let concessaoMaisRecente: string | null = null
-        try {
-          const regs = await pb.collection('ferias_concessoes').getList(1, 1, {
-            filter: `onboarding = '${onboarding.id}'`,
-            sort: '-data_inicio',
-          })
-          concessaoMaisRecente = regs.items[0]?.data_inicio?.slice(0, 10) || null
-        } catch (errConc) {
-          console.warn('[ModalEditarColaborador] Erro ao buscar concessões de férias:', errConc)
-        }
-        payloadUpdate.ferias_vencimento = calcularAniversarioAquisitivo(
-          novaAdmissao,
-          concessaoMaisRecente,
-        )
+        // Ciclo simplificado: ao mudar a admissão, recoloca o Período Aquisitivo Atual no
+        // padrão (último aniversário da nova admissão) e recalcula o vencimento:
+        // fim do aquisitivo + 12 meses. Editável depois na própria seção de férias.
+        const novoPeriodo = calcularAniversarioAquisitivo(novaAdmissao)
+        payloadUpdate.periodo_aquisitivo_inicio = novoPeriodo
+        payloadUpdate.ferias_vencimento = calcularVencimentoFerias(avancarAnos(novoPeriodo, 1))
       }
 
       const dadosAtualizados = await onboardingService.update(onboarding.id, payloadUpdate)
@@ -430,7 +424,8 @@ export function ModalEditarColaborador({
               <p>
                 <strong>Vencimento de Férias:</strong> Calculado automaticamente pela regra CLT
                 completa — "Férias vencem em" = aniversário da admissão avançado +1 ano por ciclo
-                quitado <strong>+ 24 meses</strong> (12 aquisitivo + 12 concessivo). Nunca digitável.
+                quitado <strong>+ 24 meses</strong> (12 aquisitivo + 12 concessivo). Nunca
+                digitável.
               </p>
               {dataAdmissao && (
                 <p className="font-semibold text-emerald-900">
